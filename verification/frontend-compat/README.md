@@ -1,34 +1,84 @@
-# React and TypeScript compatibility
+# Frontend toolchain compatibility
 
-Run from the repository root:
+This extends PR #18's React/TypeScript verifier and adopts the installed
+`vite/internal` module identity check from relationships #48.
+
+## Gates (run from repository root)
+
+Use Node 24 LTS (recommended), or a runtime admitted by the package engines
+range `^20.19.0 || >=22.12.0`. Node 18, 20.18, 21 and 22.11 are not supported.
+The static gate has no dependencies and can run before installing anything.
 
 ```sh
-npm ci
+node verification/frontend-compat/check.mjs --lock-only
+npm ci --strict-peer-deps --engine-strict --no-audit --no-fund
+npm ls --all
 node verification/frontend-compat/check.mjs
 npm run build
 ```
 
-**Properties.** The package manifest and lockfile describe one aligned React
-19 / ReactDOM 19 pair, with one resolved root copy of each and an exact
-installed version accepted by ReactDOM's declared peer range. The pinned
-TypeScript 7 compiler loads the source and Vite client ambient declarations
-in its actual project and typechecks the app (including the existing CSS
-side-effect import).
+The default verifier additionally requires real installed package metadata,
+identical Vite internal-module resolution from the app and plugin, the
+original React/ReactDOM checks, the actual pinned TypeScript compiler program
+including `src/vite-env.d.ts` and `vite/client.d.ts`, and a successful typecheck.
+It never treats missing installed dependencies as success.
 
-**Method.** Compute React and ReactDOM's lockfile copy sets and compare each
-against the singleton root location. Root manifest, lockfile declaration and
-resolution, and installed package metadata must agree. For this pinned peer
-range `^x.y.z`, the exact matching version `x.y.z` is its inclusive lower
-bound. For CSS declarations, run the project's pinned compiler, check the
-resolved file set, then run its full typecheck. The five negative controls
-reject a React 18/19 pin mismatch, a stale locked resolution, a second React
-copy, an incompatible peer range, and omission of the Vite client declaration.
+For the production-bundle gameplay smoke, use Python 3.10+ and Playwright with
+Chromium already installed (install into an isolated virtual environment if
+needed; no project npm dependency is added):
 
-**Result.** React and ReactDOM both resolve to 19.3.1; TypeScript 7.0.2
-accepts the real app with the declarations present. The checker rejects all
-five negative controls and the production build succeeds locally.
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python verification/frontend-compat/gameplay-smoke.py
+```
 
-**Limits.** The dependency claim applies to this npm lockfile and its
-installation, not every package manager or future release. The compiler check
-does not prove that any arbitrary CSS path exists (the Vite build checks the
-actual App.css import), browser rendering correctness, or game-rule behavior.
+An existing Chromium executable can be selected with `--chromium PATH`.
+The browser opens a temporary loopback static server, blocks external page
+requests, checks that the app and both players render, verifies the CSS loads,
+waits for Main, clicks Next Phase, and verifies Battle and the same player.
+Browser errors, failed requests, and non-success asset responses fail the test.
+No deployment or production service is used.
+
+## Model and negative controls
+
+The lock-only checker validates the exact Vite 8.4.1/plugin-react 6.3.1 pair,
+root declarations, singleton lock locations, the known peer/engine metadata,
+and reachable flat lockfile graph. The stable-numeric range interpreter is
+bounded to this lockfile's grammar and rejects unsupported grammar or nested
+layouts. It checks required edges and all recorded optional dependency edges;
+absent optional peers are permitted. It is not a general npm resolver.
+
+The 20 lock-only negative controls include split upgrades, pin/resolution
+mismatches, an invalid peer/engine, a duplicate Vite, four unsupported Node
+versions, missing native binding, incompatible transitive dependency, orphan
+package, unsupported range grammar, module identity mismatch and the four
+React controls from #18. The full verifier additionally executes installed
+identity and CSS declaration controls. The tests are finite property checks,
+not a theorem about all possible future package graphs or gameplay rules.
+
+## Evidence and limits for this patch
+
+Candidate based on main `4602c59af2eec8649acc2795107a4b19b8a242cf` and the
+lockfiles of #19 (`89188cceaa00d424c97ad042ac549377790a5e39`) and #20
+(`e34e0b2a059b5f91b253abc7c189c44139dba88e`). The candidate incorporates the
+Vite graph from #19 and the plugin graph from #20, removes plugin 4-only
+packages and deduplicates identical pluginutils 1.1.1 records. All preexisting
+non-dev lock records remain unchanged, including inherited missing integrity
+metadata for clsx and tslib. The candidate has 79 lock records (including root)
+versus 147 on main. Normalized candidate JSON length: 34013; FNV-1a-64:
+`7e33becf3dfffd1c` (transcription check, not a security attestation).
+
+Local Node 22.16.0 / npm 10.9.2: lock-only gate passed, 91 resolved edges,
+18 absent optional peers, 20 negative controls rejected. Independent npm
+semver comparison passed 91 edges, 1,744 version/range comparisons and 19
+host-applicable engine checks. The repository has no Actions workflow under
+`.github/workflows` at the audited base; none has been added automatically.
+
+**Not verified:** the sandbox cannot resolve GitHub or the npm registry;
+`npm ci --offline` failed with ENOTCACHED (Zustand tarball). The lock was
+assembled from GitHub lock metadata, not regenerated by npm. Real install,
+installed identity, compiler, build and real gameplay smoke remain mandatory
+before merge. The browser fixture attempt was also blocked by the sandbox's
+Chromium administrator policy for loopback navigation. No CI, push, merge,
+PR closure or deployment was performed.

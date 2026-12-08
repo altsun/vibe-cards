@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { checkToolchain, checkLockGraph, checkInstalledIdentity, toolchainControls } from './toolchain.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -32,10 +33,34 @@ function checkCssTypes(files) {
     'Vite client types are not in the actual compiler program');
 }
 
+const args = process.argv.slice(2);
+assert.ok(args.length === 0 || (args.length === 1 && args[0] === '--lock-only'), 'usage: check.mjs [--lock-only]');
 const manifest = json('package.json');
 const lock = json('package-lock.json');
 const version = checkReact(manifest, lock);
+checkToolchain(manifest, lock);
+const graph = checkLockGraph(manifest, lock);
+const toolchainRejected = toolchainControls(manifest, lock);
 
+const wrongPin = structuredClone(manifest);
+wrongPin.dependencies.react = '18.3.1';
+assert.throws(() => checkReact(wrongPin, lock), /exact React 19/);
+const wrongLock = structuredClone(lock);
+wrongLock.packages['node_modules/react-dom'].version = '18.3.1';
+assert.throws(() => checkReact(manifest, wrongLock), /resolved lockfile version/);
+const extraReact = structuredClone(lock);
+extraReact.packages['node_modules/example/node_modules/react'] = { version: '18.3.1' };
+assert.throws(() => checkReact(manifest, extraReact), /one root copy/);
+const wrongPeer = structuredClone(lock);
+wrongPeer.packages['node_modules/react-dom'].peerDependencies.react = '^18.3.1';
+assert.throws(() => checkReact(manifest, wrongPeer), /peer range/);
+console.log(`Static lock verification: ${JSON.stringify(graph)}; ${toolchainRejected + 4} negative controls rejected.`);
+if (args[0] === '--lock-only') {
+  console.log('LOCK ONLY: installed packages, compiler, build and gameplay NOT verified.');
+  process.exit(0);
+}
+
+checkInstalledIdentity(root, lock);
 for (const name of ['react', 'react-dom']) {
   assert.equal(json(`node_modules/${name}/package.json`).version, version);
 }
@@ -51,20 +76,6 @@ checkCssTypes(files);
 execFileSync(process.execPath, [tsc, '--project', 'tsconfig.json', '--noEmit'], {
   cwd: fileURLToPath(root), stdio: 'inherit',
 });
-
-const wrongPin = structuredClone(manifest);
-wrongPin.dependencies.react = '18.3.1';
-assert.throws(() => checkReact(wrongPin, lock), /exact React 19/);
-const wrongLock = structuredClone(lock);
-wrongLock.packages['node_modules/react-dom'].version = '18.3.1';
-assert.throws(() => checkReact(manifest, wrongLock), /resolved lockfile version/);
-const extraReact = structuredClone(lock);
-extraReact.packages['node_modules/example/node_modules/react'] = { version: '18.3.1' };
-assert.throws(() => checkReact(manifest, extraReact), /one root copy/);
-const wrongPeer = structuredClone(lock);
-wrongPeer.packages['node_modules/react-dom'].peerDependencies.react = '^18.3.1';
-assert.throws(() => checkReact(manifest, wrongPeer), /peer range/);
 assert.throws(() => checkCssTypes(files.filter((path) => !path.endsWith('/node_modules/vite/client.d.ts'))),
   /not in the actual compiler program/);
-
-console.log(`Frontend compatibility verified (React pair ${version}, ${tscVersion}); 5 negative controls rejected.`);
+console.log(`Frontend compatibility verified (React pair ${version}, ${tscVersion}); installed identity and CSS controls rejected; ${toolchainRejected + 6} negative control executions total.`);
