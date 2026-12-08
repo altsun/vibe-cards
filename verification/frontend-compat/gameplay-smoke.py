@@ -1,4 +1,4 @@
-"""Smoke the built app using a real browser and a loopback-only static server."""
+"""Smoke a trusted built app on loopback; not a network sandbox."""
 import argparse
 import functools
 import os
@@ -48,6 +48,14 @@ def run(dist: Path, chromium_path: str | None = None, timeout: int = 15_000):
                     page.route('**/*', route_request)
                     page.on('response', response)
                     page.goto(origin, wait_until='load')
+                    # Headless browser runs may not fetch the tab icon themselves.
+                    icon_path = page.locator('link[rel~="icon"]').get_attribute('href')
+                    if icon_path != '/favicon.svg':
+                        raise AssertionError(f'Expected local favicon, got {icon_path!r}')
+                    icon = page.request.get(origin + icon_path)
+                    icon_type = icon.headers.get('content-type', '').split(';', 1)[0]
+                    if icon.status != 200 or icon_type != 'image/svg+xml':
+                        raise AssertionError(f'Favicon HTTP {icon.status}; content type {icon_type!r}')
                     expect(page.get_by_role('heading', name='Vibe Cards', exact=True)).to_be_visible(timeout=timeout)
                     expect(page.locator('.game-board')).to_be_visible(timeout=timeout)
                     expect(page.locator('.current-player-area .player-name')).to_have_text('Player 1', timeout=timeout)
@@ -63,7 +71,7 @@ def run(dist: Path, chromium_path: str | None = None, timeout: int = 15_000):
                         raise AssertionError('No successful stylesheet request')
                     if failures:
                         raise AssertionError('\n'.join(failures))
-                    print('PASS: built board, player/AI, stylesheet, Main -> Battle; no browser/network errors')
+                    print('PASS: built board, player/AI, stylesheet, favicon, Main -> Battle; no main-page errors')
                 finally:
                     browser.close()
         finally:
