@@ -39,7 +39,7 @@ A strategic card battle game inspired by Yu-Gi-Oh!, built with React + TypeScrip
 
 ## Tech Stack
 
-- **Framework**: React 18 + TypeScript
+- **Framework**: React 19 + TypeScript 7
 - **Build Tool**: Vite
 - **State Management**: Zustand
 - **Styling**: CSS (custom dark fantasy theme)
@@ -48,7 +48,7 @@ A strategic card battle game inspired by Yu-Gi-Oh!, built with React + TypeScrip
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+ or 24+
+- Node.js 20.19+ (20.x), or 22.12+ (Node 24 LTS recommended)
 - npm
 
 ### Installation
@@ -59,7 +59,7 @@ git clone https://github.com/altsun/vibe-cards.git
 cd vibe-cards
 
 # Install dependencies
-npm install
+npm ci --strict-peer-deps --engine-strict
 
 # Run development server
 npm run dev
