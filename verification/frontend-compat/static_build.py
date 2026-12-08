@@ -1,9 +1,10 @@
 """Serve a fixed snapshot of a trusted, quiescent build on loopback."""
 import mimetypes
+import re
 import stat
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 def snapshot_build(dist: Path) -> dict[str, tuple[str, bytes]]:
@@ -35,17 +36,30 @@ def snapshot_build(dist: Path) -> dict[str, tuple[str, bytes]]:
     return files
 
 
+def request_route(target: str) -> str | None:
+    if not target.startswith("/") or target.startswith("//"):
+        return None
+    if any(ord(char) < 32 or ord(char) == 127 for char in target):
+        return None
+    url = urlsplit(target)
+    if url.scheme or url.netloc or re.search(r"%(?![0-9A-Fa-f]{2})", url.path):
+        return None
+    # Split before decoding: an encoded separator must never create a new route.
+    return "/".join(quote(unquote(segment, errors="strict"), safe="")
+                    for segment in url.path.split("/"))
+
+
 def snapshot_handler(files):
     routes = dict(files)
 
     class StaticBuildHandler(BaseHTTPRequestHandler):
         def send_asset(self, *, body: bool):
             try:
-                url = urlsplit(self.path)
-            except ValueError:
+                route = request_route(self.path)
+            except (ValueError, UnicodeError):
                 self.send_error(400)
                 return
-            asset = routes.get(url.path) if not (url.scheme or url.netloc) else None
+            asset = routes.get(route)
             if asset is None:
                 self.send_error(404)
                 return

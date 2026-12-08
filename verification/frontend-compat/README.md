@@ -111,3 +111,13 @@ controls), and real Chromium gameplay from Main to Battle. The favicon
 returned HTTP 200 with SVG MIME; a missing-file fixture returned 404 and
 the stale `/vite.svg` fixture was rejected. These are local results, not
 GitHub Actions or native Safari evidence. No new CI workflow was added.
+
+### Static URL routing follow-up
+
+Run `python verification/frontend-compat/check-static-build.py`. The bounded
+checker verifies 25 path variants and controls plus 28 GET/HEAD outcomes. Each
+URL segment is decoded once, then encoded to the snapshot key. This equates
+literal and percent-encoded plus without treating plus as a space, splitting
+encoded slashes, or aliasing filenames containing literal percent escapes.
+The offline check covers its explicit URL alphabet and a trusted finished
+build; it is not a proof for arbitrary HTTP intermediaries or a network sandbox.
