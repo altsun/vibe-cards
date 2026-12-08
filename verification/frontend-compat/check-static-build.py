@@ -3,18 +3,48 @@ import http.client
 import itertools
 import os
 import shutil
+import stat
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from static_build import request_route, snapshot_build, snapshot_handler
+from static_build import is_linked, request_route, snapshot_build, snapshot_handler
 
 
 def require_snapshot(files, expected):
     actual = {url: data for url, (_, data) in files.items()}
     if actual != expected:
         raise AssertionError(f"Snapshot does not match expected routes: {sorted(actual)}")
+
+
+def check_metadata():
+    # Independent decision table: symbolic-link bit or an OS reparse marker.
+    rows = 0
+    for mode, attrs in itertools.product(
+            (stat.S_IFDIR, stat.S_IFREG, stat.S_IFLNK),
+            (None, 0, stat.FILE_ATTRIBUTE_DIRECTORY, stat.FILE_ATTRIBUTE_REPARSE_POINT,
+             stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT)):
+        meta = SimpleNamespace(st_mode=mode)
+        if attrs is not None:
+            meta.st_file_attributes = attrs
+        expected = mode == stat.S_IFLNK or attrs in (
+            stat.FILE_ATTRIBUTE_REPARSE_POINT,
+            stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT,
+        )
+        assert is_linked(meta) == expected
+        rows += 1
+    # Stub only lstat for the selected root. It must reject before resolving anything.
+    root = Path("simulated-windows-junction")
+    junction = SimpleNamespace(st_mode=stat.S_IFDIR,
+                               st_file_attributes=stat.FILE_ATTRIBUTE_DIRECTORY
+                               | stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    with patch.object(Path, "lstat", return_value=junction), patch.object(
+            Path, "resolve", side_effect=AssertionError("resolved a redirected root")):
+        reject(root, "Windows-style redirected root")
+    return rows + 1
 
 
 def check_routes():
@@ -78,6 +108,7 @@ def reject(root, label):
 
 def main():
     objects = check_routes()
+    entries = check_metadata()
     with TemporaryDirectory() as temp:
         parent = Path(temp)
         root = parent / "dist"
@@ -135,7 +166,7 @@ def main():
         (root / "late.txt").write_text("not in the snapshot", encoding="utf-8")
         check_http(files, baseline)
         print(f"8 build layouts, {5 + fifo_count} rejected inputs, "
-              f"{objects} route checks, 28 GET/HEAD cases passed.")
+              f"{objects} route checks, 28 GET/HEAD and {entries} metadata cases passed.")
 
 
 if __name__ == "__main__":

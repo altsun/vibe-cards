@@ -121,3 +121,12 @@ literal and percent-encoded plus without treating plus as a space, splitting
 encoded slashes, or aliasing filenames containing literal percent escapes.
 The offline check covers its explicit URL alphabet and a trusted finished
 build; it is not a proof for arbitrary HTTP intermediaries or a network sandbox.
+
+Root and descendant checks use non-following metadata to reject symbolic
+links and Windows reparse markers observed by `lstat`, including directory
+junctions, before opening the target. The same checker adds 15 finite
+metadata combinations and one instrumented root check that fails if
+resolution is attempted. Windows metadata is synthetic; native Windows
+junctions were not exercised. The containing path and quiescent build tree
+remain trusted; this is not a concurrent filesystem security boundary.
+See [Python's lstat contract](https://docs.python.org/3.10/library/os.html#os.lstat).

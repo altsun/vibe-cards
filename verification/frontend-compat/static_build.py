@@ -7,9 +7,16 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 
+def is_linked(info) -> bool:
+    """Classify lstat metadata without following a Windows junction."""
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
 def snapshot_build(dist: Path) -> dict[str, tuple[str, bytes]]:
-    if dist.is_symlink():
-        raise ValueError("Build root must not be a symlink")
+    if is_linked(dist.lstat()):
+        raise ValueError("Build root must not be a symlink or reparse point")
     root = dist.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Build root must be a directory")
@@ -18,9 +25,10 @@ def snapshot_build(dist: Path) -> dict[str, tuple[str, bytes]]:
     pending = [root]
     while pending:
         for entry in pending.pop().iterdir():
-            kind = entry.lstat().st_mode
+            info = entry.lstat()
+            kind = info.st_mode
             # Also reject redirects that change the path, e.g. Windows junctions.
-            if stat.S_ISLNK(kind) or entry.resolve(strict=True) != entry:
+            if is_linked(info) or entry.resolve(strict=True) != entry:
                 raise ValueError(f"Build contains a linked entry: {entry.name}")
             if stat.S_ISDIR(kind):
                 pending.append(entry)
