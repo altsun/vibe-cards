@@ -16,6 +16,7 @@ npm ls --all
 node verification/frontend-compat/check.mjs
 npm run build
 python verification/frontend-compat/check-favicon.py --dist dist
+python verification/frontend-compat/check-static-build.py
 ```
 
 The default verifier additionally requires real installed package metadata,
@@ -35,7 +36,11 @@ python verification/frontend-compat/gameplay-smoke.py
 ```
 
 An existing Chromium executable can be selected with `--chromium PATH`.
-Run this smoke only against trusted builds. The static server binds to loopback.
+Run this smoke only against a trusted, finished build, not while another
+process is modifying it. The server snapshots regular files into memory
+before binding to loopback, rejects symlinks and other redirected entries,
+and serves only the resulting routes (no directory listings or request-time
+filesystem reads). It is not a production server or a sandbox.
 The harness diagnoses external requests and errors on the original Playwright
 page; it is not network containment for the browser or its popups. It checks
 the board, both players, stylesheet, favicon HTTP response and Main → Battle.
@@ -48,6 +53,15 @@ All seven negative controls must be rejected: missing asset, stale and
 external href, wrong MIME declaration, duplicate link, wrong XML root and
 malformed SVG. This does not establish browser rendering or network isolation;
 the Chromium smoke independently checks the icon's HTTP status and MIME.
+
+The static-build checker requires a platform that permits synthetic symlinks
+in a temporary directory. It exhaustively checks the eight combinations of
+three optional files, rejects missing index and linked build entries (plus a
+non-regular FIFO on POSIX), and checks 12 GET/HEAD outcomes against the
+production handler. The HTTP cases confirm that edits and additions after
+snapshot creation are not served. All passed locally on Linux. This bounded
+check assumes no concurrent filesystem changes during snapshot creation; it
+does not model network isolation or Windows-specific filesystem behavior.
 
 By default Vite 8 targets Safari/iOS 16.4 or later, unlike the Safari 14
 default in Vite 6. This records a build target, not a tested Safari version;

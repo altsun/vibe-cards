@@ -1,21 +1,18 @@
 """Smoke a trusted built app on loopback; not a network sandbox."""
 import argparse
-import functools
 import os
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from static_build import snapshot_build, snapshot_handler
+
 
 def run(dist: Path, chromium_path: str | None = None, timeout: int = 15_000):
-    dist = dist.resolve(strict=True)
-    if not (dist / 'index.html').is_file():
-        raise RuntimeError('Build output missing; run npm run build first')
-    handler = functools.partial(SimpleHTTPRequestHandler, directory=str(dist))
-    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+    with ThreadingHTTPServer(('127.0.0.1', 0), snapshot_handler(snapshot_build(dist))) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         origin = f'http://127.0.0.1:{server.server_port}'
