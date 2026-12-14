@@ -70,18 +70,19 @@ the Chromium smoke does not verify Safari support. See [Vite 8 build targets](ht
 
 ## Model and negative controls
 
-The lock-only checker validates the exact Vite 8.4.1/plugin-react 6.3.1 pair,
+The lock-only checker validates the exact Vite 8.4.2/plugin-react 6.3.1 pair,
 root declarations, singleton lock locations, the known peer/engine metadata,
 and reachable flat lockfile graph. The stable-numeric range interpreter is
 bounded to this lockfile's grammar and rejects unsupported grammar or nested
 layouts. It checks required edges and all recorded optional dependency edges;
 absent optional peers are permitted. It is not a general npm resolver.
 
-The 20 lock-only negative controls include split upgrades, pin/resolution
-mismatches, an invalid peer/engine, a duplicate Vite, four unsupported Node
-versions, missing native binding, incompatible transitive dependency, orphan
-package, unsupported range grammar, module identity mismatch and the four
-React controls from #18. The full verifier additionally executes installed
+The 21 lock-only negative controls include the previous Vite 8.4.1 pin, split
+upgrades, pin/resolution mismatches, an invalid peer/engine, a duplicate Vite,
+four unsupported Node versions, missing native binding, incompatible
+transitive dependency, orphan package, unsupported range grammar, module
+identity mismatch and the four React controls from #18. The full verifier
+additionally executes installed
 identity and CSS declaration controls. The tests are finite property checks,
 not a theorem about all possible future package graphs or gameplay rules.
 
@@ -130,3 +131,27 @@ resolution is attempted. Windows metadata is synthetic; native Windows
 junctions were not exercised. The containing path and quiescent build tree
 remain trusted; this is not a concurrent filesystem security boundary.
 See [Python's lstat contract](https://docs.python.org/3.10/library/os.html#os.lstat).
+
+### Vite 8.4.2 verifier follow-up (2026-12-14)
+
+PR #27 moved the reviewed Vite pin from 8.4.1 to 8.4.2 without updating this
+verifier. The candidate keeps plugin-react 6.3.1 and updates the bounded pin
+oracle, adds a negative control that rejects the old 8.4.1 pin, and updates the
+singleton-control fixture version.
+
+Local Windows verification on Node 26.13.0 / npm 11.20.0:
+
+- `node verification/frontend-compat/check.mjs --lock-only`: 79 entries, 91
+  edges, 18 absent optional peers, and 21 negative controls rejected.
+- Strict `npm ci`, `npm ls --all`, the full installed verifier for the React
+  19.3.1 pair and TypeScript 7.0.2, production `vite build`, and
+  `check-favicon.py` passed; the full verifier rejected 23 negative controls
+  in total.
+- `check-static-build.py` was not executable on this Windows host because
+  creating synthetic symlinks requires `SeCreateSymbolicLinkPrivilege`
+  (`WinError 1314`). That POSIX check and browser gameplay smoke remain
+  unverified locally.
+
+This is bounded, reproducible model checking of the pinned lock/peer/engine
+properties and negative controls; it is not a proof of npm resolver semantics,
+the live registry, or arbitrary future dependency graphs.
