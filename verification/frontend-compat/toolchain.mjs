@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { realpathSync, readFileSync } from 'node:fs';
 
 export const nodeRange = '^20.19.0 || >=22.12.0';
-const pins = { vite: '8.4.1', '@vitejs/plugin-react': '6.3.1' };
+const pins = { vite: '8.4.2', '@vitejs/plugin-react': '6.3.1' };
 const exact = /^\d+\.\d+\.\d+$/;
 const versionTuple = (v) => v.split('.').map(Number);
 const cmp = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return Math.sign(a[i] - b[i]); } return 0; };
@@ -127,10 +127,12 @@ export function toolchainControls(manifest, lock) {
   reject((m, l) => { m.devDependencies['@vitejs/plugin-react'] = '4.7.0'; l.packages[''].devDependencies['@vitejs/plugin-react'] = '4.7.0'; l.packages['node_modules/@vitejs/plugin-react'].version = '4.7.0'; }, /exact manifest pin/);
   // PR #20: plugin 6 with Vite 6.
   reject((m, l) => { m.devDependencies.vite = '6.4.5'; l.packages[''].devDependencies.vite = '6.4.5'; l.packages['node_modules/vite'].version = '6.4.5'; }, /exact manifest pin/);
+  // PR #27: reject the previous Vite patch pin.
+  reject((m, l) => { m.devDependencies.vite = '8.4.1'; l.packages[''].devDependencies.vite = '8.4.1'; l.packages['node_modules/vite'].version = '8.4.1'; }, /exact manifest pin/);
   reject((_m, l) => { l.packages['node_modules/vite'].version = '6.4.5'; }, /resolved lockfile version/);
   reject((_m, l) => { l.packages[''].devDependencies.vite = '6.4.5'; }, /root lockfile pin/);
   reject((_m, l) => { l.packages['node_modules/@vitejs/plugin-react'].peerDependencies.vite = '^6.0.0'; }, /peer range/);
-  reject((_m, l) => { l.packages['node_modules/example/node_modules/vite'] = { version: '8.4.1' }; }, /singleton/);
+  reject((_m, l) => { l.packages['node_modules/example/node_modules/vite'] = { version: '8.4.2' }; }, /singleton/);
   reject((_m, l) => { l.packages['node_modules/vite'].engines.node = '>=18'; }, /engine metadata/);
   for (const runtime of ['18.20.8', '20.18.3', '21.7.3', '22.11.0']) {
     assert.throws(() => checkToolchain(manifest, lock, runtime), /unsupported Node runtime/); count++;
